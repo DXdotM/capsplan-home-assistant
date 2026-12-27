@@ -22,7 +22,7 @@ jobs:
     name: Hassfest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: home-assistant/actions/hassfest@master
 
   tests:
@@ -39,9 +39,16 @@ jobs:
           - ha: latest
             package: "pytest-homeassistant-custom-component"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - run: pip install "${{ matrix.package }}"
+      # Home Assistant only runs with the library versions it pins itself; pip
+      # alone takes newer ones, which can break the test setup.
+      - name: Use the library versions of this Home Assistant release
+        run: |
+          version=$(python -c 'from homeassistant.const import __version__; print(__version__)')
+          curl -sSfo "$RUNNER_TEMP/constraints.txt" "https://raw.githubusercontent.com/home-assistant/core/$version/homeassistant/package_constraints.txt"
+          pip install "${{ matrix.package }}" -c "$RUNNER_TEMP/constraints.txt"
       - run: pytest -q
