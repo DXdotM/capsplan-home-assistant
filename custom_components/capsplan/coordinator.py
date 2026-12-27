@@ -105,10 +105,11 @@ class CapsPlanCoordinator(DataUpdateCoordinator[CapsPlanData]):
         """Builds the medications from the synced records (event loop; only
         when records changed). The minute refresh only reads the result."""
         tz = dt_util.get_default_time_zone()
+        language = self.hass.config.language.split("-")[0]
         # Paused or finished medications (switched off in the app) are left out.
-        meds = {sid: m for sid, m in logic.build(self._sync, tz).items() if m.active}
+        meds = {sid: m for sid, m in logic.build(self._sync, tz, language).items() if m.active}
         if self.config_entry.options.get(CONF_HIDE_NAMES):
-            label = MEDICATION_WORD.get(self.hass.config.language.split("-")[0], "Medication")
+            label = MEDICATION_WORD.get(language, "Medication")
             far = dt_util.now()
             ordered = sorted(meds.values(), key=lambda m: (m.created_at or far, m.sid))
             for i, med in enumerate(ordered, 1):

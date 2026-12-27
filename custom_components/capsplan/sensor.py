@@ -59,7 +59,7 @@ MEDICATION_SENSORS: tuple[MedicationSensorDescription, ...] = (
         value=lambda s: s.next_dose.time if s.next_dose else None,
         attrs=lambda s: {
             "dose": s.next_dose.dose if s.next_dose else None,
-            "unit": s.medication.dose_unit,
+            "unit": s.medication.unit_for(s.next_dose.dose if s.next_dose else None),
         },
         exists=lambda s: not s.medication.on_demand,
     ),
@@ -87,8 +87,14 @@ MEDICATION_SENSORS: tuple[MedicationSensorDescription, ...] = (
         translation_key="current_dose",
         state_class=SensorStateClass.MEASUREMENT,
         value=lambda s: _number(s.current_dose),
-        unit=lambda s: s.medication.dose_unit,
-        attrs=lambda s: {"tapering": s.medication.tapering},
+        unit=lambda s: s.medication.unit,
+        attrs=lambda s: {"tapering": s.medication.tapering}
+        | ({"doses_per_time": True} if s.medication.slot_doses else {})
+        | (
+            {"ingredients": s.medication.ingredients_label}
+            if s.medication.ingredients_label
+            else {}
+        ),
         exists=lambda s: not s.medication.on_demand
         and (s.current_dose is not None or s.medication.tapering),
     ),
@@ -140,9 +146,9 @@ def _next_attrs(data: CapsPlanData) -> dict[str, Any]:
     return {
         "medication": state.medication.name,
         "dose": dose.dose,
-        "unit": state.medication.dose_unit,
+        "unit": state.medication.unit_for(dose.dose),
         "medications": [
-            {"medication": s.medication.name, "dose": d.dose, "unit": s.medication.dose_unit}
+            {"medication": s.medication.name, "dose": d.dose, "unit": s.medication.unit_for(d.dose)}
             for s, d in data.next_group
         ],
     }
@@ -202,7 +208,7 @@ def _list_attrs(
                 "medication": s.medication.name,
                 "time": d.time.isoformat(),
                 "dose": d.dose,
-                "unit": s.medication.dose_unit,
+                "unit": s.medication.unit_for(d.dose),
                 "status": d.status,
             }
             for s, d in doses

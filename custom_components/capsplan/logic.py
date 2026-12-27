@@ -37,6 +37,40 @@ MEDICATION_TYPES = (
     "spray",
 )
 
+# Units the app words itself, as (one, several); the others ("mg", "g", …)
+# come with the medication. Same words as in the app.
+DEFAULT_LANGUAGE = "en"
+UNITS: dict[str, dict[str, tuple[str, str]]] = {
+    "drops": {
+        "de": ("Tropfen", "Tropfen"),
+        "en": ("drop", "drops"),
+        "es": ("gota", "gotas"),
+        "it": ("goccia", "gocce"),
+        "tr": ("damla", "damla"),
+    },
+    "spray": {
+        "de": ("Sprühstoß", "Sprühstöße"),
+        "en": ("spray", "sprays"),
+        "es": ("pulverización", "pulverizaciones"),
+        "it": ("spruzzo", "spruzzi"),
+        "tr": ("püskürtme", "püskürtme"),
+    },
+    "tablet": {
+        "de": ("Tbl.", "Tbl."),
+        "en": ("tab.", "tab."),
+        "es": ("compr.", "compr."),
+        "it": ("cpr", "cpr"),
+        "tr": ("tablet", "tablet"),
+    },
+    "capsule": {
+        "de": ("Kps.", "Kps."),
+        "en": ("cap.", "cap."),
+        "es": ("cáps.", "cáps."),
+        "it": ("cps", "cps"),
+        "tr": ("kapsül", "kapsül"),
+    },
+}
+
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
@@ -116,6 +150,7 @@ class Slot:
     week_days: list[int]
     interval_days: int
     interval_start: datetime | None
+    dose: float | None = None  # its own dose; None = the medication's
 
 
 @dataclass
@@ -162,6 +197,12 @@ class Medication:
     tapering_direction: int
     use_strengths: bool
     color: int
+    # What dose_amount counts, as (one, several): "mg", "ml", "drops", "tab.".
+    intake_unit: tuple[str, str] = ("mg", "mg")
+    # Combination preparations: "20 mg / 10 mg" per tablet.
+    ingredients_label: str = ""
+    # Own dose per time, in the order of ``times``; empty = one dose.
+    slot_doses: list[float] = field(default_factory=list)
     created_at: datetime | None = None
     slots: list[Slot] = field(default_factory=list)
     phases: list[Phase] = field(default_factory=list)
@@ -174,22 +215,85 @@ class Medication:
     last_confirmed: datetime | None = None
     indexed: bool = False
 
+    @property
+    def unit(self) -> str:
+        """The unit of the doses, for more than one."""
+        return self.intake_unit[1]
 
-def build(store: SyncStore, tz: tzinfo) -> dict[str, Medication]:
+    def unit_for(self, dose: float | None) -> str:
+        return self.intake_unit[0 if dose == 1 else 1]
+
+
+def _single_dose(
+    p: dict[str, Any], med_type: str, language: str
+) -> tuple[float | None, tuple[str, str]]:
+    """The medication's dose and its unit; which field holds the dose depends
+    on the type (MedicationEntry._singleDose)."""
+    unit = p.get("doseUnit") or "mg"
+    amount = p.get("doseAmount")
+    if p.get("isTapering"):
+        # The phases hold the doses, always in the medication's unit.
+        return amount, (unit, unit)
+
+    def words(key: str) -> tuple[str, str]:
+        return UNITS[key].get(language) or UNITS[key][DEFAULT_LANGUAGE]
+
+    if p.get("isCombination"):
+        return p.get("doseTablet") or 1.0, words("capsule" if med_type == "capsule" else "tablet")
+    if med_type == "liquid":
+        return p.get("doseLiquidMl") or None, ("ml", "ml")
+    if med_type in ("drops", "spray"):
+        return p.get("doseDrops") or None, words(med_type)
+    return amount, (unit, unit)
+
+
+def _ingredients_label(p: dict[str, Any]) -> str:
+    if not p.get("isCombination"):
+        return ""
+    return " / ".join(
+        f"{_fmt(i.get('amount') or 0)} {i.get('unit') or 'mg'}" for i in p.get("ingredients") or []
+    )
+
+
+def _apply_slot_doses(med: Medication, p: dict[str, Any]) -> None:
+    """Puts the doses per time (their own record since app version 1.19) on
+    the medication and its slots."""
+    doses = [float(x) for x in p.get("slotDoses") or []]
+    # An older app version only knows the single dose, which is the first
+    # one: once changed there, it counts (MedicationEntry.hasDosePerTime).
+    if med.tapering or med.on_demand or not doses or doses[0] != med.dose_amount:
+        return
+    med.slot_doses = doses
+    own = {
+        (s.get("time"), tuple(s.get("weekDays") or [])): s.get("dose") for s in p.get("slots") or []
+    }
+    for slot in med.slots:
+        slot.dose = own.get((slot.time, tuple(slot.week_days)))
+        if slot.dose is None and slot.time in med.times:
+            index = med.times.index(slot.time)
+            slot.dose = doses[index] if index < len(doses) else None
+
+
+def build(
+    store: SyncStore, tz: tzinfo, language: str = DEFAULT_LANGUAGE
+) -> dict[str, Medication]:
     """Turns the synced records into medications with their related data."""
     meds: dict[str, Medication] = {}
+    slot_doses: dict[str, dict[str, Any]] = {}
     for name, (collection, p) in store.records.items():
         if collection != "medication":
             continue
         sid = name.split("-", 1)[1] if "-" in name else name
         type_index = p.get("type") or 0
+        med_type = (
+            MEDICATION_TYPES[type_index] if 0 <= type_index < len(MEDICATION_TYPES) else "tablet"
+        )
+        dose_amount, intake_unit = _single_dose(p, med_type, language)
         meds[sid] = Medication(
             sid=sid,
             name=p.get("name") or "",
-            type=MEDICATION_TYPES[type_index]
-            if 0 <= type_index < len(MEDICATION_TYPES)
-            else "tablet",
-            dose_amount=p.get("doseAmount"),
+            type=med_type,
+            dose_amount=dose_amount,
             dose_unit=p.get("doseUnit") or "mg",
             times=list(p.get("scheduledTimes") or []),
             week_days=list(p.get("weekDays") or []),
@@ -202,6 +306,8 @@ def build(store: SyncStore, tz: tzinfo) -> dict[str, Medication]:
             tapering_direction=p.get("taperingDirection") or 0,
             use_strengths=bool(p.get("useStrengths")),
             color=p.get("color") or 0,
+            intake_unit=intake_unit,
+            ingredients_label=_ingredients_label(p),
             created_at=from_micros(p.get("createdAt"), tz),
         )
     for _, (collection, p) in store.records.items():
@@ -217,6 +323,8 @@ def build(store: SyncStore, tz: tzinfo) -> dict[str, Medication]:
                     interval_start=from_micros(p.get("intervalStartDate"), tz),
                 )
             )
+        elif collection == "dose":
+            slot_doses[med.sid] = p  # the slots may come later
         elif collection == "tapering":
             med.phases.append(
                 Phase(
@@ -255,6 +363,8 @@ def build(store: SyncStore, tz: tzinfo) -> dict[str, Medication]:
             )
     for med in meds.values():
         med.slots.sort(key=lambda s: s.time)
+        if med.sid in slot_doses:
+            _apply_slot_doses(med, slot_doses[med.sid])
         index_intakes(med)
     return meds
 
@@ -325,8 +435,14 @@ def _effective_slots(med: Medication) -> list[Slot]:
     if med.slots:
         return med.slots
     return [
-        Slot(t, med.week_days, med.interval_days, med.interval_start)
-        for t in med.times
+        Slot(
+            t,
+            med.week_days,
+            med.interval_days,
+            med.interval_start,
+            med.slot_doses[i] if i < len(med.slot_doses) else None,
+        )
+        for i, t in enumerate(med.times)
     ]
 
 
@@ -382,7 +498,8 @@ def planned_doses(med: Medication, day: date, now: datetime) -> list[PlannedDose
         return []
     tz = now.tzinfo
     tapering = med.tapering
-    phases_apply = tapering and _is_set(med.tapering_start)
+    phases_apply = tapering and _is_set(med.tapering_start) and bool(med.phases)
+    planned: list[tuple[datetime, float | None]]
     if tapering:
         times = _times_for_date(
             day,
@@ -393,9 +510,16 @@ def planned_doses(med: Medication, day: date, now: datetime) -> list[PlannedDose
             _local_date(med.tapering_start) if _is_set(med.tapering_start) else None,
             tz,
         )
+        planned = [(t, med.dose_amount) for t in times]
     else:
-        times = sorted(
-            _at(day, s.time, tz) for s in _effective_slots(med) if _slot_applies(day, s)
+        planned = sorted(
+            (
+                # Without its own dose (or 0) the medication's dose counts.
+                (_at(day, s.time, tz), s.dose if s.dose and s.dose > 0 else med.dose_amount)
+                for s in _effective_slots(med)
+                if _slot_applies(day, s)
+            ),
+            key=lambda x: x[0],
         )
 
     if not med.indexed:
@@ -403,14 +527,13 @@ def planned_doses(med: Medication, day: date, now: datetime) -> list[PlannedDose
     by_time = med.intake_index
 
     result: list[PlannedDose] = []
-    for t in times:
-        dose: float | None = med.dose_amount
+    for t, dose in planned:
         if phases_apply:
             key = f"{t.hour:02d}:{t.minute:02d}"
             slot_index = med.times.index(key) if key in med.times else 0
             dose = tapering_dose(med, day, slot_index)
-            if dose == 0:
-                continue  # this time is discontinued on that day
+            if not dose:
+                continue  # this time is discontinued, or the taper is over
         intake = by_time.get(t)
         if intake is not None and intake.status == STATUS_CONFIRMED:
             status = "taken"
@@ -482,10 +605,12 @@ def stock_label(med: Medication) -> str | None:
 
 
 def dose_label(med: Medication, dose: float | None) -> str:
-    """"Mestinon 60 mg", or just the name when the dose is unknown."""
+    """"Mestinon 60 mg", "Nasal spray 2 sprays", "Olmesartan/Amlodipine 1 tab.
+    (20 mg / 10 mg)", or just the name when the dose is unknown."""
     if dose is None or dose <= 0:
         return med.name
-    return f"{med.name} {_fmt(dose)} {med.dose_unit}"
+    label = f"{med.name} {_fmt(dose)} {med.unit_for(dose)}"
+    return f"{label} ({med.ingredients_label})" if med.ingredients_label else label
 
 
 def open_from_yesterday(med: Medication, now: datetime) -> list[PlannedDose]:
@@ -511,6 +636,11 @@ def medication_state(med: Medication, now: datetime, horizon_days: int = 21) -> 
 
     if med.tapering and _is_set(med.tapering_start):
         current = tapering_dose(med, now.date())
+    elif med.slot_doses:
+        # Different per time: the one to take next (or due), else today's last.
+        due = next((d for d in today if d.status in ("open", "upcoming")), None)
+        shown = due or (today[-1] if today else next_dose)
+        current = shown.dose if shown else med.dose_amount
     else:
         current = med.dose_amount
 
