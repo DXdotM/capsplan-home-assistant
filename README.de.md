@@ -38,7 +38,7 @@ Jedes Medikament wird ein eigenes Gerät in Home Assistant (Entitäts-IDs mit de
 | `sensor.<medikament>_heute_eingenommen` | `1` | Attribute `planned`, `open`, `skipped` und die Liste `doses` von heute |
 | `binary_sensor.<medikament>_einnahme_offen` | an | Eine Einnahme ist fällig und weder bestätigt noch übersprungen |
 | `sensor.<medikament>_zuletzt_eingenommen` | heute 07:05 | Zeitpunkt der letzten Bestätigung |
-| `sensor.<medikament>_aktuelle_dosis` | `8 mg` | Dosis von heute, folgt Ausschleichplänen |
+| `sensor.<medikament>_aktuelle_dosis` | `8 mg` | Dosis von heute, folgt Ausschleichplänen. Bei unterschiedlichen Dosen je Uhrzeit: die nächste. Säfte in ml, Tropfen und Sprays als Anzahl, Kombipräparate in Tabletten |
 | `sensor.<medikament>_vorrat` | `94 × 75 mg, ½ × 50 mg` | Tabletten pro Stärke; Attribute `tablets_by_strength`, `total` (in der Dosiseinheit) |
 | `sensor.<medikament>_reichweite` | `29 d` | Wie viele Tage der Vorrat mit den geplanten Einnahmen reicht, Ausschleichen eingerechnet (max. 365) |
 | `binary_sensor.<medikament>_vorrat_niedrig` | aus | Deine Vorratswarnung aus CapsPlan |
@@ -79,12 +79,12 @@ Gut zu wissen:
 
 ### Mit HACS (empfohlen)
 
-1. HACS öffnen → ⋮ (oben rechts) → **Benutzerdefinierte Repositories**.
-2. Repository: `https://github.com/DXdotM/capsplan-home-assistant`, Typ **Integration** → **Hinzufügen**.
-3. In HACS nach **CapsPlan** suchen, öffnen und **Herunterladen**.
-4. Home Assistant neu starten.
+1. HACS öffnen, nach **CapsPlan** suchen, öffnen und **Herunterladen**.
+2. Home Assistant neu starten.
 
 [![Repository in HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DXdotM&repository=capsplan-home-assistant&category=integration)
+
+CapsPlan erscheint nicht in der Suche? HACS aktualisieren oder selbst hinzufügen: HACS → ⋮ (oben rechts) → **Benutzerdefinierte Repositories** → `https://github.com/DXdotM/capsplan-home-assistant`, Typ **Integration** → **Hinzufügen**.
 
 ### Von Hand
 

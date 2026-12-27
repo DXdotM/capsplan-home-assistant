@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS Custom"></a>
+  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-Default-41BDF5.svg" alt="HACS Default"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/price-free-brightgreen.svg" alt="Free">
 </p>
@@ -42,7 +42,7 @@ Every medication becomes its own device in Home Assistant:
 | `sensor.<medication>_taken_today` | `1` | Attributes `planned`, `open`, `skipped` and the full list `doses` of today |
 | `binary_sensor.<medication>_dose_open` | on | A dose is due and neither confirmed nor skipped |
 | `sensor.<medication>_last_taken` | today 07:05 | When the last dose was confirmed |
-| `sensor.<medication>_current_dose` | `8 mg` | Today's dose, follows tapering plans |
+| `sensor.<medication>_current_dose` | `8 mg` | Today's dose, follows tapering plans. With different doses per time: the one to take next. Liquids in ml, drops and sprays by count, combination preparations in tablets |
 | `sensor.<medication>_stock` | `94 × 75 mg, ½ × 50 mg` | Tablets per strength; attributes `tablets_by_strength`, `total` (in the dose unit) |
 | `sensor.<medication>_supply` | `29 d` | Days the stock lasts with the planned doses, tapering included (max. 365) |
 | `binary_sensor.<medication>_stock_low` | off | Your low-stock warning from CapsPlan |
@@ -83,12 +83,12 @@ Good to know:
 
 ### With HACS (recommended)
 
-1. Open HACS → ⋮ (top right) → **Custom repositories**.
-2. Repository: `https://github.com/DXdotM/capsplan-home-assistant`, type **Integration** → **Add**.
-3. Search for **CapsPlan** in HACS, open it and click **Download**.
-4. Restart Home Assistant.
+1. Open HACS, search for **CapsPlan**, open it and click **Download**.
+2. Restart Home Assistant.
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DXdotM&repository=capsplan-home-assistant&category=integration)
+
+CapsPlan doesn't show up in the search? Update HACS, or add it yourself: HACS → ⋮ (top right) → **Custom repositories** → `https://github.com/DXdotM/capsplan-home-assistant`, type **Integration** → **Add**.
 
 ### Manually
 
